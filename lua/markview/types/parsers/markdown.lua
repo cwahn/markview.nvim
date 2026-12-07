@@ -171,6 +171,7 @@
 ---@class markview.parsed.markdown.tables
 ---
 ---@field class "markdown_table"
+---@field node TSNode
 ---@field has_alignment_markers boolean Are there any alignment markers(e.g. `:-`, `-:`, `:-:`)?
 ---
 ---@field top_border boolean Can we draw the top border?

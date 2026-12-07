@@ -629,6 +629,7 @@ return {
 
 	tables = {
 		enable = true,
+		wrap = false,
 		strict = false,
 
 		block_decorator = true,

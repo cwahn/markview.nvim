@@ -872,7 +872,7 @@ end
 --- Table parser.
 ---@param text string[]
 ---@param range markview.parsed.range
-markdown.table = function (_, _, text, range)
+markdown.table = function (_, node, text, range)
 	local header, separator, rows = {}, {}, {};
 	local has_alignment_markers = false;
 	local aligns = {};
@@ -935,6 +935,7 @@ markdown.table = function (_, _, text, range)
 
 	markdown.insert({
 		class = "markdown_table",
+		node = node,
 
 		top_border = top_border,
 		bottom_border = true,

@@ -74,6 +74,13 @@ actions.handle_hybrid_mode = function (linewise, buffer, line_count, wins, conte
 	---@type [ integer, integer ] Number of lines to be considered being edited.
 	local edit_range = spec.get({ "preview", "edit_range" }, { fallback = { 0, 0 }, ignore_enable = true });
 
+	local edits = {};
+	for _, win in ipairs(wins) do
+		local cursor = vim.api.nvim_win_get_cursor(win);
+		edits[#edits + 1] = actions.get_range(cursor[1] - 1, edit_range, line_count);
+	end
+	local table_plan = renderer.plan_tables(buffer, content, edits) or false;
+
 	--[[
 		NOTE(hybrid_mode): Handling `hybrid mode`.
 
@@ -83,26 +90,15 @@ actions.handle_hybrid_mode = function (linewise, buffer, line_count, wins, conte
 		If `linewise == true`, we render first then clear the correct range.
 	]]
 	if not linewise then
-		for _, win in ipairs(wins) do
-			---@type [ integer, integer ] Cursor position.
-			local cursor = vim.api.nvim_win_get_cursor(win);
-
-			content = renderer.filter(
-				content,
-				nil,
-				actions.get_range(cursor[1] - 1, edit_range, line_count)
-			);
+		for _, edit in ipairs(edits) do
+			content = renderer.filter(content, nil, edit);
 		end
 
-		renderer.render(buffer, content);
+		renderer.render(buffer, content, table_plan);
 	else
-		renderer.render(buffer, content);
+		renderer.render(buffer, content, table_plan);
 
-		for _, win in ipairs(wins) do
-			---@type [ integer, integer ] Cursor position.
-			local cursor = vim.api.nvim_win_get_cursor(win);
-			local R = actions.get_range(cursor[1] - 1, edit_range, line_count);
-
+		for _, R in ipairs(edits) do
 			-- NOTE: We add 1 to the `row_end` because it is inclusive.
 			renderer.clear(buffer, R[1], R[2] + 1, true);
 		end

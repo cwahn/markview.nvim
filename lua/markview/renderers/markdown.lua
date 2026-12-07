@@ -1550,7 +1550,12 @@ end
 --- Renders tables.
 ---@param buffer integer
 ---@param item markview.parsed.markdown.tables
-markdown.table = function (buffer, item)
+markdown.table = function (buffer, item, wrapped)
+	if wrapped then
+		require("markview.renderers.markdown.table_wrap").render(buffer, wrapped);
+		return;
+	end
+
 	---@type markview.config.markdown.tables?
 	local config = spec.get({ "markdown", "tables" }, { fallback = nil, eval_args = { buffer, item } });
 	local range = item.range;
@@ -2746,7 +2751,7 @@ end
 ---@param buffer integer
 ---@param content markview.parsed.markdown[]
 ---@return markview.parsed
-markdown.render = function (buffer, content)
+markdown.render = function (buffer, content, wrapped_tables)
 	markdown.cache = {};
 
 	local custom = spec.get({ "renderers" }, { fallback = {} });
@@ -2756,6 +2761,8 @@ markdown.render = function (buffer, content)
 
 		if custom[item.class] then
 			success, err = pcall(custom[item.class], buffer, item);
+		elseif wrapped_tables and wrapped_tables[item] then
+			success, err = pcall(markdown.table, buffer, item, wrapped_tables[item]);
 		else
 			success, err = pcall(markdown[item.class:gsub("^markdown_", "")], buffer, item);
 		end
@@ -2819,6 +2826,11 @@ end
 ---@param to integer?
 ---@param hybrid_mode boolean
 markdown.clear = function (buffer, from, to, hybrid_mode)
+	local table_wrap = package.loaded["markview.renderers.markdown.table_wrap"];
+	if table_wrap then
+		table_wrap.clear(buffer, from, to);
+	end
+
 	---@type boolean
 	local experimental = spec.get({ "experimental", "linewise_ignore_org_indent" }, { fallback = false });
 

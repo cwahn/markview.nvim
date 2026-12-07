@@ -162,6 +162,10 @@ commands.splitClose = function ()
 	require("markview.actions").splitClose()
 end
 
+commands.tableExpand = function ()
+	require("markview.renderers.markdown.table_wrap").expand();
+end
+
 --[[ Open `link` under cursor. ]]
 commands.open = function ()
 	require("markview.links").open();

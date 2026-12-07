@@ -381,10 +381,16 @@ renderer.filter = function (content, filter, clear)
 	---|fE
 end
 
+renderer.plan_tables = function (buffer, content, edits)
+	if vim.fn.has("nvim-0.13") == 1 and content.markdown then
+		return require("markview.renderers.markdown.table_wrap").plan(buffer, content.markdown, edits);
+	end
+end
+
 --- Renders things
 ---@param buffer integer
 ---@param parsed_content markview.parsed
-renderer.render = function (buffer, parsed_content)
+renderer.render = function (buffer, parsed_content, table_plan)
 	---|fS
 
 	local _renderers = {
@@ -400,6 +406,10 @@ renderer.render = function (buffer, parsed_content)
 	};
 
 	renderer.cache = {};
+
+	if table_plan == nil then
+		table_plan = renderer.plan_tables(buffer, parsed_content);
+	end
 
 	---@type table<integer, boolean>
 	local heading_ranges = {};
@@ -439,7 +449,27 @@ renderer.render = function (buffer, parsed_content)
 		---| markview.parsed.yaml[]
 
 		if _renderers[lang] then
-			local c = _renderers[lang].render(buffer, content, lang == "markdown_inline" and heading_ranges or nil);
+			if table_plan and lang ~= "markdown" then
+				-- Do this before either custom or built-in dispatch, including
+				-- injected languages such as HTML or LaTeX within a cell.
+				content = vim.tbl_filter(function (item)
+					local range = item.range;
+					if not range then
+						return true;
+					end
+					local owner = table_plan.rows[range.row_start];
+					local last = range.row_end;
+					if range.col_end == 0 and last > range.row_start then
+						last = last - 1;
+					end
+					return not owner or table_plan.rows[last] ~= owner;
+				end, content);
+			end
+			local context = lang == "markdown_inline" and heading_ranges or nil;
+			if table_plan and lang == "markdown" then
+				context = table_plan.layouts;
+			end
+			local c = _renderers[lang].render(buffer, content, context);
 			renderer.cache = vim.tbl_extend("force", renderer.cache, c or {});
 		end
 	end

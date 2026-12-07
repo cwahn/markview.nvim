@@ -72,6 +72,13 @@ autocmds.use_delay = function (buffer, event_name, args)
 		if h_last and h_now then
 			return true, true;
 		elseif p_last and p_now then
+			-- A wrapped table needs a full redraw even when both modes
+			-- show previews, if one of them edits the whole table raw.
+			if h_last ~= h_now and vim.fn.has("nvim-0.13") == 1
+				and require("markview.renderers.markdown.table_wrap").window(buffer)
+			then
+				return false;
+			end
 			return true, true;
 		elseif p_last ~= p_now or h_last ~= h_now then
 			return false;
@@ -272,6 +279,31 @@ autocmds.bufHandle = function (args)
 	---|fE
 end
 
+local pending_table_redraws = {};
+
+local function queue_table_redraw(buffer)
+	if pending_table_redraws[buffer] then
+		return;
+	end
+	pending_table_redraws[buffer] = true;
+	vim.schedule(function ()
+		pending_table_redraws[buffer] = nil;
+		local state = require("markview.state");
+		local actions = require("markview.actions");
+		local buf_state = state.get_buffer_state(buffer, false);
+		if vim.api.nvim_buf_is_loaded(buffer) and state.enabled() and buf_state and buf_state.enable
+			and buffer ~= state.get_splitview_source()
+			and (buffer ~= vim.api.nvim_get_current_buf() or actions.in_preview_mode())
+		then
+			actions.render(buffer);
+		end
+	end);
+end
+
+local table_width_options = {
+	number = true, relativenumber = true, signcolumn = true, foldcolumn = true, wrap = true,
+};
+
 --[[ Option changed. ]]
 ---@param args vim.api.keyset.create_autocmd.callback_args
 autocmds.optionSet = function (args)
@@ -291,6 +323,13 @@ autocmds.optionSet = function (args)
 	end
 
 	local buf = as_buf(args.buf);
+
+	if table_width_options[args.match] and vim.fn.has("nvim-0.13") == 1
+		and require("markview.renderers.markdown.table_wrap").enabled()
+	then
+		queue_table_redraw(buf);
+		return;
+	end
 
 	if vim.list_contains({ "filetype", "buftype" }, args.match) then
 		if autocmds.should_detach(args) then
@@ -535,9 +574,29 @@ autocmds.setup = function ()
 		"BufDelete", "BufWipeout"
 	}, {
 		callback = function(args)
+			local table_wrap = package.loaded["markview.renderers.markdown.table_wrap"];
+			if table_wrap then
+				table_wrap.forget(args.buf);
+			end
 			require("markview.state").detach(args.buf, true);
 		end
 	});
+
+	if vim.fn.has("nvim-0.13") == 1 then
+		vim.api.nvim_create_autocmd({ "WinResized", "VimResized" }, {
+			callback = function (args)
+				if not require("markview.renderers.markdown.table_wrap").enabled() then
+					return;
+				end
+				local wins = args.event == "WinResized" and vim.v.event.windows or vim.api.nvim_tabpage_list_wins(0);
+				for _, win in ipairs(wins) do
+					if vim.api.nvim_win_is_valid(win) then
+						queue_table_redraw(vim.api.nvim_win_get_buf(win));
+					end
+				end
+			end,
+		});
+	end
 
 	vim.api.nvim_create_autocmd({
 		"CursorMoved",  "TextChanged",

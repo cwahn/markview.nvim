@@ -311,6 +311,7 @@
 ---@class markview.config.markdown.tables
 ---
 ---@field enable boolean
+---@field wrap boolean Wrap top-level tables into a grid in `wrap` windows (Neovim 0.13+).
 ---@field strict boolean When `true`, leading & trailing whitespaces are not considered part of the cell.
 ---
 ---@field block_decorator boolean Whether to draw top & bottom border.
