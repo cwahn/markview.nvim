@@ -244,6 +244,7 @@ markdown.block_quote = function (buffer, TSNode, lines, range)
 
 	markdown.insert({
 		class = "markdown_block_quote",
+		node = TSNode,
 		__nested = nested,
 
 		callout = callout,
@@ -575,6 +576,7 @@ markdown.list_item = function (buffer, TSNode, _, range)
 
 	markdown.insert({
 		class = "markdown_list_item",
+		node = TSNode,
 		__nested = nested,
 
 		n = N,

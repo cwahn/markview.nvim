@@ -166,14 +166,9 @@ markdown.atx_heading = function (buffer, item)
 	end
 end
 
---- Renders block quotes, callouts & alerts.
----@param buffer integer
----@param item markview.parsed.markdown.block_quotes
-markdown.block_quote = function (buffer, item)
+local function quote_config(buffer, item)
 	---@type markview.config.markdown.block_quotes?
 	local main_config = spec.get({ "markdown", "block_quotes" }, { fallback = nil, eval_args = { buffer, item } });
-	local range = item.range;
-
 	if
 		not main_config or
 		not main_config.default
@@ -207,6 +202,27 @@ markdown.block_quote = function (buffer, item)
 	else
 		config = spec.get({ "default" }, { source = main_config, eval_args = { buffer, item } });
 	end
+	return config, main_config;
+end
+
+markdown.quote_rail = function (buffer, item, row)
+	local config = quote_config(buffer, item);
+	if not config then
+		return ">";
+	end
+	local index = row - item.range.row_start + 1;
+	return tbl_clamp(config.border, index) or ">", tbl_clamp(config.border_hl, index) or config.hl;
+end
+
+--- Renders block quotes, callouts & alerts.
+---@param buffer integer
+---@param item markview.parsed.markdown.block_quotes
+markdown.block_quote = function (buffer, item)
+	local config, main_config = quote_config(buffer, item);
+	if not config then
+		return;
+	end
+	local range = item.range;
 
 	if item.callout then
 		if item.title and config.title == true then
@@ -1050,29 +1066,18 @@ markdown.link_ref_definition = function (buffer, item)
 	});
 end
 
---- Renders list items
----@param buffer integer
----@param item markview.parsed.markdown.list_items
-markdown.list_item = function (buffer, item)
+local function list_config(buffer, item)
 	---@type markview.config.markdown.list_items?
 	local main_config = spec.get({ "markdown", "list_items" }, {
 		fallback = nil,
 		eval_args = { buffer, item }
 	});
-	local range = item.range;
-
 	if not main_config then
 		return;
 	end
 
 	---@type markview.config.markdown.list_items.ordered | markview.config.markdown.list_items.unordered
 	local config;
-
-	local shift_width = type(main_config.shift_width) == "number" and main_config.shift_width or 1;
-	local indent_size = type(main_config.indent_size) == "number" and main_config.indent_size or 1;
-
-	---@cast indent_size integer
-	---@cast shift_width integer
 
 	if item.marker == "-" then
 		config = spec.get({ "marker_minus" }, {
@@ -1100,10 +1105,32 @@ markdown.list_item = function (buffer, item)
 			eval_args = { buffer, item }
 		});
 	end
+	return config, main_config;
+end
 
+local function list_padding(item, config)
+	local shift_width = type(config.shift_width) == "number" and config.shift_width or 1;
+	local indent_size = type(config.indent_size) == "number" and config.indent_size or 1;
+	return math.max(0, (math.ceil(item.indent / math.max(1, indent_size)) + 1) * shift_width);
+end
+
+markdown.list_prefix = function (buffer, item)
+	local config, main_config = list_config(buffer, item);
+	if config then
+		return config.add_padding == true and list_padding(item, main_config) - item.indent or 0, config.text, config.hl;
+	end
+	return 0;
+end
+
+--- Renders list items.
+---@param buffer integer
+---@param item markview.parsed.markdown.list_items
+markdown.list_item = function (buffer, item)
+	local config, main_config = list_config(buffer, item);
 	if not config then
 		return;
 	end
+	local range = item.range;
 
 	if config.add_padding == true then
 		for _, l in ipairs(item.candidates) do
@@ -1117,7 +1144,7 @@ markdown.list_item = function (buffer, item)
 
 				virt_text_pos = "inline",
 				virt_text = {
-					{ string.rep(" ", math.max(0, (math.ceil(item.indent / math.max(1, indent_size)) + 1) * shift_width)) }
+					{ string.rep(" ", list_padding(item, main_config)) }
 				}
 			});
 		end

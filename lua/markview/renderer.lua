@@ -493,6 +493,15 @@ renderer.render = function (buffer, parsed_content, table_plan)
 		end
 	end
 
+	if table_plan then
+		-- Containers span both owned and ordinary source rows. Let their
+		-- renderers do their work, then clear decorations (including wrap
+		-- continuations) only where the table supplies its own prefix.
+		for _, entry in pairs(table_plan.layouts) do
+			vim.api.nvim_buf_clear_namespace(buffer, _renderers.markdown.ns, entry.first, entry.last + 1);
+		end
+	end
+
 	---|fS "chore: Announce end of rendering"
 	local now = vim.uv.hrtime();
 

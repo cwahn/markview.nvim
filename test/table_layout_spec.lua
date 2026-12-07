@@ -198,10 +198,10 @@ end
 for _, input in ipairs({
 	"> | h | i |\n> | --- | --- |\n> | a | b |",
 	"- | h | i |\n  | --- | --- |\n  | a | b |",
+	"> - | h | i |\n>   | --- | --- |\n>   | a | b |",
 }) do
-	local result, reason = layout.layout(table_node(input), 20, { source = input })
-	equal(nil, result)
-	equal("nested table", reason)
+	local lines = grid(table_node(input), 9, { source = input })
+	equal({ "┌───┬───┐", "│ h │ i │", "├───┼───┤", "│ a │ b │", "└───┴───┘" }, lines)
 end
 
 print("table_layout_spec: all assertions passed")

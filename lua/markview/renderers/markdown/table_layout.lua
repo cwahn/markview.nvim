@@ -156,14 +156,6 @@ local function extract(node, source)
 	if not node or node:type() ~= "pipe_table" then
 		return nil, "expected a pipe_table node"
 	end
-	local parent = node:parent()
-	while parent do
-		local kind = parent:type()
-		if kind == "block_quote" or kind == "list_item" or kind == "list" then
-			return nil, "nested table"
-		end
-		parent = parent:parent()
-	end
 	if source == nil then
 		return nil, "table node requires opts.source"
 	end

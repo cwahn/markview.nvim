@@ -3,6 +3,7 @@
 ------------------------------------------------------------------------------
 
 ---@class markview.parsed.markdown.block_quotes
+---@field node TSNode
 ---
 ---@field class "markdown_block_quote"
 ---
@@ -107,6 +108,7 @@
 ------------------------------------------------------------------------------
 
 ---@class markview.parsed.markdown.list_items
+---@field node TSNode
 ---
 ---@field class "markdown_list_item"
 ---@field __nested boolean Is the node nested?

@@ -27,10 +27,13 @@ function M.window(buffer)
 	end
 end
 
-local function virtual_text(line)
+local function virtual_text(line, prefix)
 	local chunks = {}
-	for i, run in ipairs(line) do
-		chunks[i] = { run.text, utils.set_hl(run.hl) }
+	for _, run in ipairs(prefix) do
+		chunks[#chunks + 1] = { run.text, utils.set_hl(run.hl) }
+	end
+	for _, run in ipairs(line) do
+		chunks[#chunks + 1] = { run.text, utils.set_hl(run.hl) }
 	end
 	return chunks
 end
@@ -53,31 +56,46 @@ function M.plan(buffer, items, edits)
 	end
 
 	local layouts, owned_rows = {}, {}
+	local containers = {}
+	for _, item in ipairs(items) do
+		if item.node and (item.class == "markdown_list_item" or item.class == "markdown_block_quote") then
+			containers[item.node:id()] = item
+		end
+	end
 	for _, item in ipairs(items) do
 		if item.class == "markdown_table" and item.node then
 			local config = spec.get({ "markdown", "tables" }, { eval_args = { buffer, item } })
 			if config and config.wrap == true then
 				local first = item.range.row_start
-				local last, col = item.node:end_()
-				last = col == 0 and last - 1 or last
 				local style = { parts = config.parts, hl = config.hl }
+				local prefix, top, prefix_width =
+					require("markview.renderers.markdown.table_prefix").build(buffer, item.node, containers)
+				local available = width - prefix_width
 				local cached = revision.tables[first]
-				if not cached or not vim.deep_equal(cached.style, style) then
+				if not cached or cached.available ~= available or not vim.deep_equal(cached.style, style) then
 					cached = {
+						available = available,
 						style = vim.deepcopy(style),
-						grid = require("markview.renderers.markdown.table_layout").layout(item.node, width, {
+						grid = require("markview.renderers.markdown.table_layout").layout(item.node, available, {
 							source = buffer, tables = style,
 						}),
 					}
 					revision.tables[first] = cached
 				end
 				if cached.grid then
+					-- A quoted table can end with a block_continuation on the
+					-- next line. Do not claim the quote-only row after the grid.
+					local last = first
+					for row in pairs(cached.grid.row_spans) do
+						last = math.max(last, row)
+					end
 					local raw = false
 					for _, edit in ipairs(edits or {}) do
 						raw = raw or (first <= edit[2] and last >= edit[1])
 					end
 					layouts[item] = {
 						grid = cached.grid, first = first, last = last, tick = tick, height = height, raw = raw,
+						prefix = prefix, top = top,
 					}
 					for row in pairs(cached.grid.row_spans) do
 						owned_rows[row] = layouts[item]
@@ -108,7 +126,7 @@ function M.render(buffer, entry)
 	table.sort(rows)
 
 	api.nvim_buf_set_extmark(buffer, M.ns, entry.first, 0, {
-		virt_lines_above = true, virt_lines = { virtual_text(grid.lines[1]) },
+		virt_lines_above = true, virt_lines = { virtual_text(grid.lines[1], entry.top) },
 	})
 	for i, row in ipairs(rows) do
 		local span = grid.row_spans[row]
@@ -120,20 +138,22 @@ function M.render(buffer, entry)
 			conceal = "", priority = 200, undo_restore = false, invalidate = true,
 		})
 		api.nvim_buf_set_extmark(buffer, M.ns, row, 0, {
-			virt_text_pos = "inline", virt_text = virtual_text(grid.lines[span[1]]),
+			virt_text_pos = "inline", virt_text = virtual_text(grid.lines[span[1]], entry.prefix),
 			priority = 201, undo_restore = false,
 		})
 
 		local below = {}
 		if span[2] - span[1] + 1 > entry.height - 2 and span[2] > span[1] then
-			below[1] = { { ("… %d more lines — :Markview tableExpand"):format(span[2] - span[1]), "Comment" } }
+			below[1] = virtual_text({
+				{ text = ("… %d more lines — :Markview tableExpand"):format(span[2] - span[1]), hl = "Comment" },
+			}, entry.prefix)
 		else
 			for line = span[1] + 1, span[2] do
-				below[#below + 1] = virtual_text(grid.lines[line])
+				below[#below + 1] = virtual_text(grid.lines[line], entry.prefix)
 			end
 		end
 		for line = span[2] + 1, after do
-			below[#below + 1] = virtual_text(grid.lines[line])
+			below[#below + 1] = virtual_text(grid.lines[line], entry.prefix)
 		end
 		if #below > 0 then
 			api.nvim_buf_set_extmark(buffer, M.ns, row, 0, { virt_lines = below, undo_restore = false })
@@ -186,10 +206,11 @@ function M.expand()
 	local grid = entry.grid
 	local scratch = api.nvim_create_buf(false, true)
 	vim.bo[scratch].bufhidden = "wipe"
-	local lines = {}
+	local lines, styled = {}, {}
 	for i, line in ipairs(grid.lines) do
+		styled[i] = vim.list_extend(vim.list_extend({}, i == 1 and entry.top or entry.prefix), line)
 		local chunks = {}
-		for j, run in ipairs(line) do
+		for j, run in ipairs(styled[i]) do
 			chunks[j] = run.text
 		end
 		lines[i] = table.concat(chunks)
@@ -197,7 +218,7 @@ function M.expand()
 	api.nvim_buf_set_lines(scratch, 0, -1, false, lines)
 	vim.bo[scratch].modifiable = false
 	vim.bo[scratch].readonly = true
-	for i, line in ipairs(grid.lines) do
+	for i, line in ipairs(styled) do
 		local col = 0
 		for _, run in ipairs(line) do
 			if run.hl then
